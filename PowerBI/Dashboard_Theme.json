@@ -1,0 +1,39 @@
+{
+  "name": "Sales Performance | Vikas Pawar",
+  "dataColors": [
+    "#254869",
+    "#008D86",
+    "#48ABA6",
+    "#55708C",
+    "#8FCBC5",
+    "#93A6BA"
+  ],
+  "background": "#FFFFFF",
+  "foreground": "#112C48",
+  "tableAccent": "#008D86",
+  "good": "#007C73",
+  "neutral": "#647B90",
+  "bad": "#A04446",
+  "textClasses": {
+    "callout": {
+      "fontFace": "Segoe UI Semibold",
+      "color": "#112C48",
+      "fontSize": 25
+    },
+    "title": {
+      "fontFace": "Segoe UI Semibold",
+      "color": "#112C48",
+      "fontSize": 14
+    },
+    "header": {
+      "fontFace": "Segoe UI Semibold",
+      "color": "#112C48",
+      "fontSize": 11
+    },
+    "label": {
+      "fontFace": "Segoe UI",
+      "color": "#405971",
+      "fontSize": 10
+    }
+  }
+}

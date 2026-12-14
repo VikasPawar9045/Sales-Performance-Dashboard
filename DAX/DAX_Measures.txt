@@ -1,0 +1,76 @@
+Sales Performance Dashboard | Vikas Pawar
+These measures are already in the PBIX. Use the steps below only when rebuilding from scratch.
+Add each formula separately using Modeling > New measure on Fact_Sales.
+Mark Dim_Date[Date] as the date column and sort Month by MonthNo.
+Format money in INR (2 decimals), counts as integers and percentages with 2 decimals.
+For monthly comparisons use a single MonthStart or Year + Month. For YoY use one year.
+Missing or zero prior sales yield a blank growth rate. Use ProductName as matrix rows.
+
+// 1. Revenue after discounts in INR.
+Total Sales =
+SUM ( Fact_Sales[SalesAmount] )
+
+// 2. Sales less line cost, before operating expenses.
+Total Profit =
+SUM ( Fact_Sales[Profit] )
+
+// 3. Distinct orders in the current filter context.
+Total Orders =
+DISTINCTCOUNT ( Fact_Sales[OrderID] )
+
+// 4. Number of units sold.
+Total Quantity =
+SUM ( Fact_Sales[Quantity] )
+
+// 5. Distinct customers who bought in the selected period.
+Total Customers =
+DISTINCTCOUNT ( Fact_Sales[CustomerID] )
+
+// 6. Selected sales per distinct order.
+Average Order Value =
+DIVIDE ( [Total Sales], [Total Orders] )
+
+// 7. Gross profit as a fraction of net revenue.
+Profit Margin % =
+DIVIDE ( [Total Profit], [Total Sales] )
+
+// 8. Sales one month earlier for a single year-month.
+Previous Month Sales =
+IF (
+    HASONEVALUE ( Dim_Date[MonthStart] ),
+    CALCULATE ( [Total Sales], DATEADD ( Dim_Date[Date], -1, MONTH ) )
+)
+
+// 9. Monthly sales change as a fraction of previous month sales.
+MoM Growth % =
+VAR PriorSales = [Previous Month Sales]
+RETURN
+    DIVIDE ( [Total Sales] - PriorSales, PriorSales )
+
+// 10. Same selected month numbers in the prior year. Requires one year.
+Previous Year Sales =
+VAR ThisYear = SELECTEDVALUE ( Dim_Date[Year] )
+VAR MonthsShown = VALUES ( Dim_Date[MonthNo] )
+RETURN
+    IF (
+        NOT ISBLANK ( ThisYear ),
+        CALCULATE (
+            [Total Sales],
+            REMOVEFILTERS ( Dim_Date ),
+            Dim_Date[Year] = ThisYear - 1,
+            MonthsShown
+        )
+    )
+
+// 11. Sales growth versus the same months of the preceding year.
+YoY Growth % =
+VAR PriorSales = [Previous Year Sales]
+RETURN
+    DIVIDE ( [Total Sales] - PriorSales, PriorSales )
+
+// 12. Row product sales as a share of all selected products. Use ProductName as matrix rows.
+Sales Contribution % =
+DIVIDE (
+    [Total Sales],
+    CALCULATE ( [Total Sales], ALLSELECTED ( Dim_Product[ProductName] ) )
+)

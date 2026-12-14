@@ -1,0 +1,102 @@
+Sales Performance Dashboard | Vikas Pawar
+This version reads a local CSV. The PBIX already uses the same cleaning steps with an embedded CSV.
+Power BI Desktop > Transform data > New source > Blank query > Advanced Editor
+Create the six queries in order. Paste only the let ... in block and the final step name.
+Name each query exactly as shown. Turn off Enable load for Sales_Staging only.
+Change the path in Sales_Staging if needed. Choose Close & Apply after all six queries.
+
+// 1. Sales_Staging
+let
+    // Edit this one path if you extracted the folder elsewhere.
+    Source = Csv.Document(File.Contents("C:\Sales-Performance-Dashboard\Data\Retail_Sales.csv"),
+        [Delimiter=",", Columns=17, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+    Headers = Table.PromoteHeaders(Source, [PromoteAllScalars=true]),
+    UniqueRows = Table.Distinct(Headers),
+    TextFields = {"SalesLineID","OrderID","CustomerID","Segment","ProductID",
+                  "ProductName","Category","SubCategory","Region","State"},
+    Trimmed = Table.TransformColumns(UniqueRows,
+        List.Transform(TextFields, (col) => {col, Text.Trim, type text})),
+    StandardNames = Table.TransformColumns(Trimmed, {
+        {"Category", each Text.Proper(_, "en-US"), type text},
+        {"ProductName", each Text.Proper(_, "en-US"), type text}}),
+    Blanks = Table.ReplaceValue(StandardNames, "", null, Replacer.ReplaceValue,
+        {"OrderDate","Quantity","UnitPrice","Discount","SalesAmount","Cost","Profit"}),
+    Typed = Table.TransformColumnTypes(Blanks, {
+        {"OrderDate", type date}, {"Quantity", Int64.Type}, {"UnitPrice", Currency.Type},
+        {"Discount", type number}, {"SalesAmount", Currency.Type},
+        {"Cost", Currency.Type}, {"Profit", Currency.Type}}, "en-US"),
+    // Here a blank discount means full price. A mismatch raises a refresh error.
+    DiscountCheck = Table.AddColumn(Typed, "Rate", each
+        if [Discount] <> null then [Discount]
+        else if [SalesAmount] = [UnitPrice] * [Quantity] then 0
+        else error "Missing discount on a reduced-price line", type number),
+    Valid = Table.SelectRows(DiscountCheck, each
+        not List.ContainsAny({[SalesLineID],[OrderID],[CustomerID],[ProductID],[State]}, {null,""})
+        and [OrderDate] <> null and [Quantity] > 0 and [UnitPrice] >= 0
+        and [Cost] >= 0 and [Rate] >= 0 and [Rate] <= 1),
+    CheckedIDs = if Table.IsDistinct(Valid, {"SalesLineID"}) then Valid
+                 else error "Different rows have the same SalesLineID",
+    Renamed = Table.RenameColumns(Table.RemoveColumns(CheckedIDs, {"Discount"}), {
+        {"Rate","Discount"},{"SalesAmount","SourceSales"},{"Profit","SourceProfit"}}),
+    Net = Table.AddColumn(Renamed, "SalesAmount", each
+        Number.Round([Quantity] * [UnitPrice] * (1 - [Discount]), 2, RoundingMode.AwayFromZero),
+        Currency.Type),
+    GrossProfit = Table.AddColumn(Net, "Profit", each [SalesAmount] - [Cost], Currency.Type),
+    CheckSales = Table.AddColumn(GrossProfit, "SalesCorrected", each
+        [SourceSales] <> [SalesAmount], type logical),
+    CheckProfit = Table.AddColumn(CheckSales, "ProfitCorrected", each
+        [SourceProfit] <> [Profit], type logical)
+in
+    CheckProfit
+
+====================================================================
+
+// 2. Fact_Sales
+let
+    Lines = Table.SelectColumns(Sales_Staging, {
+        "SalesLineID","OrderID","OrderDate","CustomerID","ProductID","State",
+        "Quantity","UnitPrice","Discount","SalesAmount","Cost","Profit"})
+in
+    Lines
+
+====================================================================
+
+// 3. Dim_Product
+let
+    Fields = Table.SelectColumns(Sales_Staging, {"ProductID", "ProductName", "Category", "SubCategory"}),
+    UniqueRows = Table.Distinct(Fields)
+in
+    UniqueRows
+
+====================================================================
+
+// 4. Dim_Customer
+let
+    Fields = Table.SelectColumns(Sales_Staging, {"CustomerID", "Segment"}),
+    UniqueRows = Table.Distinct(Fields)
+in
+    UniqueRows
+
+====================================================================
+
+// 5. Dim_Region
+let
+    Fields = Table.SelectColumns(Sales_Staging, {"State", "Region"}),
+    UniqueRows = Table.Distinct(Fields)
+in
+    UniqueRows
+
+====================================================================
+
+// 6. Dim_Date
+let
+    Start = Date.StartOfYear(List.Min(Sales_Staging[OrderDate])),
+    Finish = Date.EndOfYear(List.Max(Sales_Staging[OrderDate])),
+    Dates = List.Dates(Start, Duration.Days(Finish - Start) + 1, #duration(1,0,0,0)),
+    Calendar = Table.FromColumns({Dates}, type table [Date = date]),
+    WithYear = Table.AddColumn(Calendar, "Year", each Date.Year([Date]), Int64.Type),
+    WithNumber = Table.AddColumn(WithYear, "MonthNo", each Date.Month([Date]), Int64.Type),
+    WithMonth = Table.AddColumn(WithNumber, "Month", each Date.ToText([Date], "MMM", "en-US"), type text),
+    WithStart = Table.AddColumn(WithMonth, "MonthStart", each Date.StartOfMonth([Date]), type date)
+in
+    WithStart

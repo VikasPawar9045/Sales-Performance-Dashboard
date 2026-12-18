@@ -25,7 +25,7 @@ JOIN dbo.Dim_Date AS d ON f.OrderDate = d.[Date]
 GROUP BY d.MonthStart
 ORDER BY d.MonthStart;
 
--- 06. Annual sales and year-over-year change.
+-- 06. Leave growth blank if the prior calendar year is absent.
 WITH Annual AS (
     SELECT YEAR(OrderDate) AS SalesYear, SUM(SalesAmount) AS Sales,
            COUNT(DISTINCT OrderID) AS Orders
@@ -33,7 +33,10 @@ WITH Annual AS (
     GROUP BY YEAR(OrderDate)
 ),
 Comparison AS (
-    SELECT *, LAG(Sales) OVER (ORDER BY SalesYear) AS PriorSales FROM Annual
+    SELECT SalesYear, Orders, Sales,
+           CASE WHEN LAG(SalesYear) OVER (ORDER BY SalesYear) = SalesYear - 1
+                THEN LAG(Sales) OVER (ORDER BY SalesYear) END AS PriorSales
+    FROM Annual
 )
 SELECT SalesYear, Orders, Sales, PriorSales,
        ROUND(100.0 * (Sales - PriorSales) / NULLIF(PriorSales, 0), 2) AS YoYGrowthPct
@@ -73,7 +76,7 @@ FROM dbo.Fact_Sales AS f
 JOIN dbo.Dim_Customer AS c ON f.CustomerID = c.CustomerID
 GROUP BY c.CustomerID, c.Segment ORDER BY Spend DESC, c.CustomerID;
 
--- 12. Previous calendar month, including the December-to-January change.
+-- 12. Skip comparisons across a gap. December to January is consecutive.
 WITH Monthly AS (
     SELECT DATEFROMPARTS(YEAR(OrderDate), MONTH(OrderDate), 1) AS MonthStart,
            SUM(SalesAmount) AS Sales
@@ -81,7 +84,10 @@ WITH Monthly AS (
     GROUP BY DATEFROMPARTS(YEAR(OrderDate), MONTH(OrderDate), 1)
 ),
 Comparison AS (
-    SELECT *, LAG(Sales) OVER (ORDER BY MonthStart) AS PreviousSales FROM Monthly
+    SELECT MonthStart, Sales,
+           CASE WHEN LAG(MonthStart) OVER (ORDER BY MonthStart) = DATEADD(month, -1, MonthStart)
+                THEN LAG(Sales) OVER (ORDER BY MonthStart) END AS PreviousSales
+    FROM Monthly
 )
 SELECT MonthStart, Sales, PreviousSales,
        ROUND(100.0 * (Sales - PreviousSales) / NULLIF(PreviousSales, 0), 2) AS MoMGrowthPct
@@ -130,4 +136,3 @@ WHERE NULLIF(TRIM(SalesLineID), '') IS NULL OR NULLIF(TRIM(OrderID), '') IS NULL
    OR NULLIF(TRIM(State), '') IS NULL OR Quantity IS NULL OR UnitPrice IS NULL
    OR Discount IS NULL OR SalesAmount IS NULL OR Cost IS NULL OR Profit IS NULL
 ORDER BY SalesLineID;
-

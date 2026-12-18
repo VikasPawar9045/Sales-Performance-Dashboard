@@ -32,7 +32,7 @@ For example, order `SO000002` contains a Fruit Bowl and a Classic Tee. I kept bo
 
 - **Power Query** · I used [six queries](Power_Query/Power_Query_M_Code.txt) to clean the CSV, build a calendar and load five tables. The PBIX embeds the source CSV. The text file shows how to load it from disk instead.
 - **Data model** · Each row of `Fact_Sales` represents one order line. Date, product, customer and state each filter the fact table through a one-to-many relationship. [View the star schema](Screenshots/Data_Model.png).
-- **SQL Server** · My [15 queries](SQL/Sales_Analysis.sql) cover KPIs, trends, rankings and data checks. I used `LAG` for growth and ranked products by revenue to test the 60% assumption.
+- **SQL Server** · My [15 queries](SQL/Sales_Analysis.sql) cover KPIs, trends, rankings and data checks. I used `LAG` for growth and ranked products by revenue to test the 60% assumption. Queries 6 and 12 leave growth blank if the previous calendar year or month is missing.
 - **DAX** · My [12 measures](DAX/DAX_Measures.txt) use distinct order counts, weighted margin, period comparisons and each product’s share of filtered sales.
 
 ## What I found
